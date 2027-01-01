@@ -4,7 +4,6 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.block.BlockEnchantmentTable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.enchantment.Enchantment;
-import net.minecraft.enchantment.EnchantmentData;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.ContainerEnchantment;
@@ -17,16 +16,13 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.common.network.NetworkRegistry;
 import net.minecraftforge.fml.common.network.simpleimpl.*;
-import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
 import net.minecraftforge.fml.relauncher.Side;
 
-import java.lang.reflect.Method;
 import java.util.*;
 
 @Mod(modid = "enchantpeek", name = "Enchant Peek", version = "1.0")
 public class EnchantPeek {
     static SimpleNetworkWrapper net;
-    // Per slot: cost, hint id, hint level, count, then (enchant id, level) pairs
     static volatile int[] latest = new int[0];
 
     @Mod.EventHandler
@@ -83,43 +79,24 @@ public class EnchantPeek {
             return best;
         }
 
-        @SuppressWarnings("unchecked")
+        // Per slot: cost, hint id, hint level
         private static int[] compute(EntityPlayer p) {
             ItemStack held = p.getHeldItemMainhand();
             if (held.isEmpty()) return new int[0];
             BlockPos table = nearestTable(p);
             if (table == null) return new int[0];
-            try {
-                if (list == null) {
-                    list = ObfuscationReflectionHelper.findMethod(ContainerEnchantment.class,
-                            "func_178148_a", List.class, ItemStack.class, int.class, int.class);
-                }
-                // A hidden, temporary table: the real item is never touched
-                ContainerEnchantment c = new ContainerEnchantment(p.inventory, p.world, table);
-                ItemStack copy = held.copy();
-                copy.setCount(1);
-                c.tableInventory.setInventorySlotContents(0, copy);
-
-                List<Integer> out = new ArrayList<>();
-                for (int slot = 0; slot < 3; slot++) {
-                    int cost = c.enchantLevels[slot];
-                    List<EnchantmentData> found = cost > 0
-                            ? (List<EnchantmentData>) list.invoke(c, copy, slot, cost)
-                            : Collections.<EnchantmentData>emptyList();
-                    out.add(cost);
-                    out.add(c.enchantClue[slot]);
-                    out.add(c.worldClue[slot]);
-                    out.add(found.size());
-                    for (EnchantmentData d : found) {
-                        out.add(Enchantment.getEnchantmentID(d.enchantment));
-                        out.add(d.enchantmentLevel);
-                    }
-                }
-                return out.stream().mapToInt(Integer::intValue).toArray();
-            } catch (Exception ex) {
-                ex.printStackTrace();
-                return new int[0];
+            // A hidden, temporary table: the real item is never touched
+            ContainerEnchantment c = new ContainerEnchantment(p.inventory, p.world, table);
+            ItemStack copy = held.copy();
+            copy.setCount(1);
+            c.tableInventory.setInventorySlotContents(0, copy);
+            int[] out = new int[9];
+            for (int slot = 0; slot < 3; slot++) {
+                out[slot * 3] = c.enchantLevels[slot];
+                out[slot * 3 + 1] = c.enchantClue[slot];
+                out[slot * 3 + 2] = c.worldClue[slot];
             }
+            return out;
         }
     }
 
@@ -131,25 +108,14 @@ public class EnchantPeek {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.currentScreen != null) return;
             int[] d = latest;
-            int i = 0, y = 5;
-            for (int slot = 1; i < d.length; slot++) {
-                int cost = d[i++], hint = d[i++], hintLevel = d[i++], n = d[i++];
-                if (cost > 0) {
-                    mc.fontRenderer.drawStringWithShadow("Slot " + slot + " (level " + cost + ")", 5, y, 0xFFFF55);
-                    y += 10;
-                    Enchantment h = Enchantment.getEnchantmentByID(hint);
-                    if (h != null) {
-                        mc.fontRenderer.drawStringWithShadow("  Hint: " + h.getTranslatedName(hintLevel), 5, y, 0x55FFFF);
-                        y += 10;
-                    }
-                }
-                for (int k = 0; k < n; k++) {
-                    Enchantment en = Enchantment.getEnchantmentByID(d[i++]);
-                    int level = d[i++];
-                    if (en == null) continue;
-                    mc.fontRenderer.drawStringWithShadow("  " + en.getTranslatedName(level), 5, y, 0xFFFFFF);
-                    y += 10;
-                }
+            int y = 5;
+            for (int i = 0; i + 2 < d.length; i += 3) {
+                if (d[i] <= 0) continue;
+                Enchantment h = Enchantment.getEnchantmentByID(d[i + 1]);
+                String hint = h == null ? "?" : h.getTranslatedName(d[i + 2]);
+                mc.fontRenderer.drawStringWithShadow("Slot " + (i / 3 + 1) + " (level " + d[i] + ")", 5, y, 0xFFFF55);
+                mc.fontRenderer.drawStringWithShadow("  Hint: " + hint, 5, y + 10, 0x55FFFF);
+                y += 20;
             }
         }
     }
