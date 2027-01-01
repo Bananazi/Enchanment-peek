@@ -26,7 +26,7 @@ import java.util.*;
 @Mod(modid = "enchantpeek", name = "Enchant Peek", version = "1.0")
 public class EnchantPeek {
     static SimpleNetworkWrapper net;
-    // Per slot: cost, count, then (enchant id, level) pairs
+    // Per slot: cost, hint id, hint level, count, then (enchant id, level) pairs
     static volatile int[] latest = new int[0];
 
     @Mod.EventHandler
@@ -107,6 +107,8 @@ public class EnchantPeek {
                             ? (List<EnchantmentData>) list.invoke(c, copy, slot, cost)
                             : Collections.<EnchantmentData>emptyList();
                     out.add(cost);
+                    out.add(c.enchantClue[slot]);
+                    out.add(c.worldClue[slot]);
                     out.add(found.size());
                     for (EnchantmentData d : found) {
                         out.add(Enchantment.getEnchantmentID(d.enchantment));
@@ -131,10 +133,15 @@ public class EnchantPeek {
             int[] d = latest;
             int i = 0, y = 5;
             for (int slot = 1; i < d.length; slot++) {
-                int cost = d[i++], n = d[i++];
+                int cost = d[i++], hint = d[i++], hintLevel = d[i++], n = d[i++];
                 if (cost > 0) {
                     mc.fontRenderer.drawStringWithShadow("Slot " + slot + " (level " + cost + ")", 5, y, 0xFFFF55);
                     y += 10;
+                    Enchantment h = Enchantment.getEnchantmentByID(hint);
+                    if (h != null) {
+                        mc.fontRenderer.drawStringWithShadow("  Hint: " + h.getTranslatedName(hintLevel), 5, y, 0x55FFFF);
+                        y += 10;
+                    }
                 }
                 for (int k = 0; k < n; k++) {
                     Enchantment en = Enchantment.getEnchantmentByID(d[i++]);
