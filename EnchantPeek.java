@@ -55,7 +55,6 @@ public class EnchantPeek {
     @Mod.EventBusSubscriber(modid = "enchantpeek")
     public static class Server {
         private static final Map<EntityPlayer, int[]> sent = new WeakHashMap<>();
-        private static Method list;
 
         @SubscribeEvent
         public static void tick(TickEvent.PlayerTickEvent e) {
